@@ -1,6 +1,7 @@
 import atexit
 import json
 import os
+import threading  # 新增：用于异步执行
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta
 
@@ -9,7 +10,7 @@ from flask import Flask, jsonify
 from flask_cors import CORS
 
 app = Flask(__name__)
-CORS(app)  # 允许所有跨域请求
+CORS(app)
 
 ITEMS_JSON_PATH = 'items.json'
 API_URL = 'https://main.milkyflyidle.com/api/marketTransactions/query'
@@ -139,7 +140,7 @@ def index():
         "name": "物品价格检测 API",
         "endpoints": {
             "/api/items": "GET - 获取所有物品及价格",
-            "/api/update-prices": "POST - 手动触发价格更新"
+            "/api/update-prices": "POST - 手动触发价格更新（异步执行）"
         }
     })
 
@@ -170,9 +171,14 @@ def get_items():
 
 @app.route('/api/update-prices', methods=['POST'])
 def trigger_update():
-    """手动触发更新"""
-    update_all_prices()
-    return jsonify({"message": "更新任务已启动，请稍后查看文件"})
+    """手动触发更新，异步执行以避免超时"""
+    def run_update():
+        with app.app_context():  # 确保 Flask 应用上下文可用
+            update_all_prices()
+    thread = threading.Thread(target=run_update)
+    thread.daemon = True  # 守护线程，主程序退出时自动结束
+    thread.start()
+    return jsonify({"message": "更新任务已启动，将在后台执行，请稍后查看 items.json"})
 
 
 # ---------- 启动 ----------
